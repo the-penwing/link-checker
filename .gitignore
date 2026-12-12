@@ -1,1 +1,27 @@
-m
+# Go Build Output & Test Artifacts
+/link-checker
+*.test
+*.out
+coverage.out
+*.prof
+
+# Nix Build Results
+result
+result-*
+
+# direnv Cache
+.direnv/
+
+# Env Files
+.env
+.env.*
+
+# IDE Files
+*.swp
+*~
+.idea/
+.vscode/
+
+# OS Files
+.DS_Store
+Thumbs.db
