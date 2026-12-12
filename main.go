@@ -26,6 +26,7 @@ func FetchStatus(url string) int {
 		fmt.Println(err)
 		return 0
 	}
+	defer response.Body.Close()
 	return response.StatusCode
 }
 
