@@ -3,116 +3,84 @@ package main
 import (
 	"fmt"
 	"net/http"
-	"sync"
+	"net/url"
+	"strings"
+
+	"golang.org/x/net/html"
 )
 
 func main() {
-	fmt.Println(FetchStatus("https://google.com"))
-}
-
-/*
-	func main() {
-		cache := make(map[string]bool)
-		mu := &sync.Mutex{}
-		done := make(chan bool)
-		go Crawl("https://golang.org/", 4, fetcher, done, cache, mu)
-		<-done
-	}
-*/
-
-func FetchStatus(url string) int {
-	response, err := http.Get(url)
+	baseUrl, err := url.Parse("https://golang.org")
 	if err != nil {
 		fmt.Println(err)
-		return 0
+		return
+	}
+	rootNode, err := fetchParse(baseUrl.String())
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	links := visit(rootNode, nil)
+	seen := make(map[string]bool)
+	for _, l := range links {
+		if l == "" || strings.HasPrefix(l, "#") {
+			continue
+		}
+		full, err := absolute(baseUrl, l)
+		if err != nil {
+			continue
+		}
+		if seen[full] {
+			continue
+		}
+		seen[full] = true
+		fmt.Println(full)
+	}
+}
+
+func fetchStatus(target string) (statusCode int, err error) {
+	response, err := http.Get(target)
+	if err != nil {
+		return
 	}
 	defer response.Body.Close()
-	return response.StatusCode
+	return response.StatusCode, nil
 }
 
-type Fetcher interface {
-	// Fetch returns the body of URL and
-	// a slice of URLs found on that page.
-	Fetch(url string) (body string, urls []string, err error)
-}
-
-// Crawl uses fetcher to recursively crawl
-// pages starting with url, to a maximum of depth.
-func Crawl(url string, depth int, fetcher Fetcher, done chan bool, cache map[string]bool, mu *sync.Mutex) {
-	defer func() { done <- true }()
-	if depth <= 0 {
-		return
-	}
-	mu.Lock()
-	if cache[url] {
-		mu.Unlock()
-		return
-	} else {
-		cache[url] = true
-	}
-	mu.Unlock()
-	body, urls, err := fetcher.Fetch(url)
+func fetchParse(target string) (rootNode *html.Node, err error) {
+	response, err := http.Get(target)
 	if err != nil {
-		fmt.Println(err)
 		return
 	}
-	fmt.Printf("found: %s %q\n", url, body)
-	ch := make(chan bool)
-	started := 0
-	for _, u := range urls {
-		go Crawl(u, depth-1, fetcher, ch, cache, mu)
-		started++
+	defer response.Body.Close()
+	root, err := html.Parse(response.Body)
+	if err != nil {
+		return
 	}
-	for i := 0; i < started; i++ {
-		<-ch
-	}
+	return root, nil
 }
 
-// fakeFetcher is a fetcher that returns canned results.
-type fakeFetcher map[string]*fakeResult
-
-type fakeResult struct {
-	body string
-	urls []string
-}
-
-func (f fakeFetcher) Fetch(url string) (string, []string, error) {
-	if res, ok := f[url]; ok {
-		return res.body, res.urls, nil
+func absolute(base *url.URL, link string) (absoluteUrl string, err error) {
+	parsedUrl, err := url.Parse(link)
+	if err != nil {
+		return
 	}
-	return "", nil, fmt.Errorf("not found: %s", url)
+	fullUrl := base.ResolveReference(parsedUrl)
+	return fullUrl.String(), nil
 }
 
-// fetcher is a populated fakeFetcher.
-var fetcher = fakeFetcher{
-	"https://golang.org/": &fakeResult{
-		"The Go Programming Language",
-		[]string{
-			"https://golang.org/pkg/",
-			"https://golang.org/cmd/",
-		},
-	},
-	"https://golang.org/pkg/": &fakeResult{
-		"Packages",
-		[]string{
-			"https://golang.org/",
-			"https://golang.org/cmd/",
-			"https://golang.org/pkg/fmt/",
-			"https://golang.org/pkg/os/",
-		},
-	},
-	"https://golang.org/pkg/fmt/": &fakeResult{
-		"Package fmt",
-		[]string{
-			"https://golang.org/",
-			"https://golang.org/pkg/",
-		},
-	},
-	"https://golang.org/pkg/os/": &fakeResult{
-		"Package os",
-		[]string{
-			"https://golang.org/",
-			"https://golang.org/pkg/",
-		},
-	},
+func visit(n *html.Node, links []string) []string {
+	if n.Type == html.ElementNode && n.Data == "a" {
+		for _, a := range n.Attr {
+			if a.Key == "href" {
+				links = append(links, a.Val)
+			}
+		}
+	}
+	c := n.FirstChild
+	for c != nil {
+		links = visit(c, links)
+		c = c.NextSibling
+	}
+	return links
 }
