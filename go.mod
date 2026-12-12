@@ -1,4 +1,4 @@
-module example.com/m/v2
+module codeberg.org/the-penwing/link-checker
 
 go 1.27.4
 
