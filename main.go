@@ -1,72 +1,88 @@
+// Command line link checker, prints unique links found on a web page.
 package main
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"golang.org/x/net/html"
 )
 
+const requestTimeout = 10 * time.Second
+
 func main() {
-	baseUrl, err := url.Parse("https://golang.org")
+	baseURL, err := url.Parse("https://golang.org")
 	if err != nil {
 		fmt.Println(err)
+
 		return
 	}
-	rootNode, err := fetchParse(baseUrl.String())
+
+	rootNode, err := fetchParse(baseURL.String())
 	if err != nil {
 		fmt.Println(err)
+
 		return
 	}
+
 	links := visit(rootNode, nil)
 	seen := make(map[string]bool)
+
 	for _, l := range links {
 		if l == "" || strings.HasPrefix(l, "#") {
 			continue
 		}
-		full, err := absolute(baseUrl, l)
+
+		full, err := absolute(baseURL, l)
 		if err != nil {
 			continue
 		}
+
 		if seen[full] {
 			continue
 		}
+
 		seen[full] = true
 		fmt.Println(full)
 	}
 }
 
-func fetchStatus(target string) (statusCode int, err error) {
-	response, err := http.Get(target)
-	if err != nil {
-		return
-	}
-	defer response.Body.Close()
-	return response.StatusCode, nil
-}
+func fetchParse(target string) (*html.Node, error) {
+	client := &http.Client{Timeout: requestTimeout}
 
-func fetchParse(target string) (rootNode *html.Node, err error) {
-	response, err := http.Get(target)
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, target, http.NoBody)
 	if err != nil {
-		return
+		return nil, fmt.Errorf("building request for %s: %w", target, err)
 	}
-	defer response.Body.Close()
+
+	response, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("fetching %s: %w", target, err)
+	}
+
+	defer func() { _ = response.Body.Close() }()
+
 	root, err := html.Parse(response.Body)
 	if err != nil {
-		return
+		return nil, fmt.Errorf("parsing %s: %w", target, err)
 	}
+
 	return root, nil
 }
 
-func absolute(base *url.URL, link string) (absoluteUrl string, err error) {
-	parsedUrl, err := url.Parse(link)
+func absolute(base *url.URL, link string) (string, error) {
+	parsedURL, err := url.Parse(link)
 	if err != nil {
-		return
+		return "", fmt.Errorf("parsing link %s: %w", link, err)
 	}
-	fullUrl := base.ResolveReference(parsedUrl)
-	return fullUrl.String(), nil
+
+	fullURL := base.ResolveReference(parsedURL)
+
+	return fullURL.String(), nil
 }
 
 func visit(n *html.Node, links []string) []string {
@@ -77,10 +93,12 @@ func visit(n *html.Node, links []string) []string {
 			}
 		}
 	}
+
 	c := n.FirstChild
 	for c != nil {
 		links = visit(c, links)
 		c = c.NextSibling
 	}
+
 	return links
 }
