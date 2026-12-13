@@ -124,7 +124,20 @@ func visit(n *html.Node, links []string) []string {
 }
 
 func checkStatus(client *http.Client, target string) (int, error) {
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, target, http.NoBody)
+	status, err := makeRequest(client, http.MethodHead, target)
+	if err == nil && !isBroken(status, nil) {
+		return status, nil
+	}
+
+	/*
+		HEAD is an optimisation; that can yield different results to GET,
+		confirm all failures with GET
+	*/
+	return makeRequest(client, http.MethodGet, target)
+}
+
+func makeRequest(client *http.Client, method, target string) (int, error) {
+	req, err := http.NewRequestWithContext(context.Background(), method, target, http.NoBody)
 	if err != nil {
 		return 0, fmt.Errorf("building request for %s: %w", target, err)
 	}
