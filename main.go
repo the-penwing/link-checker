@@ -29,15 +29,23 @@ func main() {
 		return
 	}
 
-	links := visit(rootNode, nil)
+	for _, link := range collectLinks(baseURL, rootNode) {
+		fmt.Println(link)
+	}
+}
+
+func collectLinks(base *url.URL, root *html.Node) []string {
+	links := visit(root, nil)
 	seen := make(map[string]bool)
 
-	for _, l := range links {
-		if l == "" || strings.HasPrefix(l, "#") {
+	var result []string
+
+	for _, link := range links {
+		if link == "" || strings.HasPrefix(link, "#") {
 			continue
 		}
 
-		full, err := absolute(baseURL, l)
+		full, err := absolute(base, link)
 		if err != nil {
 			continue
 		}
@@ -47,8 +55,10 @@ func main() {
 		}
 
 		seen[full] = true
-		fmt.Println(full)
+		result = append(result, full)
 	}
+
+	return result
 }
 
 func fetchParse(target string) (*html.Node, error) {
