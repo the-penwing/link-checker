@@ -1,0 +1,64 @@
+version: "2"
+
+run:
+  timeout: 5m
+  tests: true
+
+linters:
+  default: all
+  disable:
+    - wsl
+    - varnamelen
+    - ireturn
+    - exhaustruct
+    - exhaustruct_v5
+    - depguard
+    - gomodguard
+    - forbidigo
+  settings:
+    govet:
+      enable-all: true
+    gocritic:
+      enabled-tags:
+        - diagnostic
+        - style
+        - performance
+        - experimental
+        - opinionated
+    gosec:
+      severity: low
+      confidence: low
+    revive:
+      enable-all-rules: true
+      rules:
+        - name: cognitive-complexity
+          arguments: [15]
+        - name: unhandled-error
+          arguments: ["fmt.Println", "fmt.Printf"]
+        - name: line-length-limit
+          disabled: true
+        - name: add-constant
+          disabled: true
+    cyclop:
+      max-complexity: 10
+    gocognit:
+      min-complexity: 15
+    lll:
+      line-length: 100
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters:
+          - dupl
+          - funlen
+          - gocognit
+          - gocyclo
+          - gosec
+          - mnd
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
