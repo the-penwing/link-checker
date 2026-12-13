@@ -4,6 +4,10 @@ pkgs.mkShell {
   packages = with pkgs; [
     go
     gopls
+    gofumpt
+    gotools
+    golangci-lint
+    alejandra
     just
   ];
 }
