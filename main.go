@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -29,8 +30,17 @@ func main() {
 		return
 	}
 
-	for _, link := range collectLinks(baseURL, rootNode) {
-		fmt.Println(link)
+	client := &http.Client{Timeout: requestTimeout}
+
+	links := collectLinks(baseURL, rootNode)
+	for _, r := range checkAll(client, links) {
+		if isBroken(r.status, r.err) {
+			if r.err != nil {
+				fmt.Printf("Link: %s Error: %s\n", r.link, r.err)
+			} else {
+				fmt.Printf("Link: %s, Status: %d\n", r.link, r.status)
+			}
+		}
 	}
 }
 
@@ -111,4 +121,77 @@ func visit(n *html.Node, links []string) []string {
 	}
 
 	return links
+}
+
+func checkStatus(client *http.Client, target string) (int, error) {
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, target, http.NoBody)
+	if err != nil {
+		return 0, fmt.Errorf("building request for %s: %w", target, err)
+	}
+
+	req.Header.Set("User-Agent", "link-checker/0.1")
+
+	response, err := client.Do(req)
+	if err != nil {
+		return 0, fmt.Errorf("fetching %s: %w", target, err)
+	}
+
+	defer func() { _ = response.Body.Close() }()
+
+	_, _ = io.Copy(io.Discard, response.Body)
+
+	return response.StatusCode, nil
+}
+
+const (
+	statusOKMin = 200
+	statusOKMax = 299
+)
+
+func isBroken(status int, err error) bool {
+	switch {
+	case err != nil:
+		return true
+	case status < statusOKMin:
+		return true
+	case status > statusOKMax:
+		return true
+	default:
+		return false
+	}
+}
+
+type result struct {
+	err    error
+	link   string
+	status int
+}
+
+const workerCount = 8
+
+func checkAll(client *http.Client, links []string) []result {
+	jobs := make(chan string)
+	results := make(chan result, len(links))
+
+	for range workerCount {
+		go func() {
+			for link := range jobs {
+				status, err := checkStatus(client, link)
+				results <- result{link: link, status: status, err: err}
+			}
+		}()
+	}
+
+	for _, link := range links {
+		jobs <- link
+	}
+
+	close(jobs)
+
+	found := make([]result, 0, len(links))
+	for range links {
+		found = append(found, <-results)
+	}
+
+	return found
 }
